@@ -290,3 +290,69 @@ describe("checkRedirectRestrictions – free plan, HEAD fails but GET works", ()
   });
 });
 
+
+/**
+ * A destination that answers our checker with a bot challenge shows a real
+ * visitor something we cannot scan. A phishing kit was served that way through
+ * a second URL shortener.
+ */
+function mockFetchBotChallenge(challenged: string[]) {
+  return vi.fn(async (url: string | URL | Request) => {
+    const urlStr = typeof url === "string" ? url : url.toString();
+    const headers = new Headers();
+    if (challenged.includes(urlStr)) {
+      headers.set("cf-mitigated", "challenge");
+      return new Response(null, { status: 403, headers });
+    }
+    return new Response(null, { status: 200, headers });
+  });
+}
+
+describe("checkRedirectRestrictions – short links hiding their destination", () => {
+  let originalFetch: typeof global.fetch;
+
+  beforeEach(() => {
+    originalFetch = global.fetch;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("a known shortener behind a bot challenge is refused on every plan", async () => {
+    for (const workspacePlan of ["free", "pro"] as const) {
+      global.fetch = mockFetchBotChallenge(["https://shorturl.asia/yceysc"]);
+      const result = await checkRedirectRestrictions({
+        url: "https://shorturl.asia/yceysc",
+        workspacePlan,
+      });
+      expect(result.error).toContain("another URL shortener");
+    }
+  });
+
+  it("a known shortener is refused on the free plan even when readable", async () => {
+    global.fetch = mockFetchBotChallenge([]);
+    const result = await checkRedirectRestrictions({
+      url: "https://snipx.in/s/fgy52djj",
+      workspacePlan: "free",
+    });
+    expect(result.error).toContain("another URL shortener");
+  });
+
+  it("an unknown host shaped like a short link, behind a bot challenge, is refused on the free plan", async () => {
+    global.fetch = mockFetchBotChallenge(["https://some-new-shortener.xyz/aB3dE9"]);
+    const result = await checkRedirectRestrictions({
+      url: "https://some-new-shortener.xyz/aB3dE9",
+      workspacePlan: "free",
+    });
+    expect(result.error).toContain("another URL shortener");
+  });
+
+  it("a real page behind a bot challenge is accepted on the free plan", async () => {
+    const url = "https://www.linkedin.com/company/stor-solutions/";
+    global.fetch = mockFetchBotChallenge([url]);
+    const result = await checkRedirectRestrictions({ url, workspacePlan: "free" });
+    expect(result.error).toBeNull();
+  });
+});

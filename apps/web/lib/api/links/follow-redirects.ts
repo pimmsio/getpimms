@@ -21,7 +21,19 @@ interface RedirectChainResult {
   hopsFollowed: number;
   error?: string;
   tooManyRedirects?: boolean;
+  /**
+   * True when the destination answered our checker with a bot challenge
+   * (e.g. a URL shortener behind Cloudflare). The real destination is then
+   * invisible to every scan; the caller decides what to refuse.
+   */
+  hiddenBehindBotCheck?: boolean;
 }
+
+// A bot challenge means a browser gets a different answer than our checker:
+// the page (or the redirect) a visitor will see cannot be scanned.
+const isBotChallenge = (response: Response) =>
+  response.headers.get("cf-mitigated") === "challenge" ||
+  response.headers.get("x-vercel-mitigated") === "challenge";
 
 /**
  * Follows a URL's redirect chain and returns all URLs in the chain.
@@ -165,6 +177,16 @@ export async function followRedirectChain(
           // Redirect stays on the same apex domain — no need to keep
           // following. We've confirmed this chain doesn't cross domains.
           break;
+        } else if (isBotChallenge(response)) {
+          // The destination hides what it serves from our checker.
+          return {
+            success: true,
+            urls,
+            apexDomains,
+            hasMultipleApexDomains: seenApexDomains.size > 1,
+            hopsFollowed,
+            hiddenBehindBotCheck: true,
+          };
         } else {
           // Not a redirect - we've reached the final destination
           exhaustedHopBudget = false;

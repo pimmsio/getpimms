@@ -27,6 +27,10 @@
     {
       "path": "/api/cron/trial-reminder",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/links/rescan",
+      "schedule": "0 5 * * *"
     }
   ],
   "functions": {

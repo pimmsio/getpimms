@@ -167,3 +167,67 @@ export function checkPhishingHeuristics(
 
   return { suspicious: false };
 }
+
+// URL shorteners nobody needs to wrap in another short link. Chaining one
+// hides the real destination from every scan (a phishing kit was served
+// through one of these behind a bot challenge).
+const URL_SHORTENERS = [
+  "shorturl.asia",
+  "shorturl.at",
+  "dub.sh",
+  "snipx.in",
+  "tinyurl.com",
+  "is.gd",
+  "v.gd",
+  "cutt.ly",
+  "rb.gy",
+  "t.ly",
+  "tiny.cc",
+  "s.id",
+  "goo.su",
+  "clck.ru",
+  "surl.li",
+  "surl.lu",
+  "n9.cl",
+  "x.gd",
+  "da.gd",
+  "gg.gg",
+  "urlz.fr",
+  "acesse.one",
+  "encr.pw",
+  "l1nk.dev",
+  "shorter.me",
+  "short.gy",
+  "kutt.it",
+  "t2m.io",
+  "tny.im",
+  "u.to",
+  "2cm.es",
+  "bom.so",
+  "abre.ai",
+  "acortar.link",
+  "soo.gd",
+  "rotf.lol",
+  "ln.run",
+];
+
+export function isUrlShortener(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    return URL_SHORTENERS.some((s) => hostname === s || hostname.endsWith(`.${s}`));
+  } catch {
+    return false;
+  }
+}
+
+// The shape of a short link: a bare host and one short code, nothing else
+// (shorturl.asia/yceysc). Real pages behind a bot challenge (a profile, an
+// article) have longer or deeper paths.
+export function looksLikeShortLink(url: string): boolean {
+  try {
+    const { pathname, search } = new URL(url);
+    return !search && /^\/[A-Za-z0-9_-]{3,12}\/?$/.test(pathname);
+  } catch {
+    return false;
+  }
+}

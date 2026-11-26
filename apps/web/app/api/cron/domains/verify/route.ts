@@ -3,6 +3,7 @@ import {
   getDomainResponse,
   verifyDomain,
 } from "@/lib/api/domains";
+import { ensureCertificate } from "@/lib/api/domains/ensure-certificate";
 import { handleAndReturnErrorResponse } from "@/lib/api/errors";
 import { verifyVercelSignature } from "@/lib/cron/verify-vercel";
 import { prisma } from "@dub/prisma";
@@ -68,6 +69,19 @@ export async function GET(req: Request) {
           newVerified = false;
         }
 
+        // Verified is not enough: the certificate must answer too.
+        let certificate;
+        if (newVerified) {
+          certificate = await ensureCertificate(slug);
+          if (certificate.tls === "broken") {
+            await log({
+              message: `Domain *${slug}* is verified but its HTTPS certificate was missing or expired. ${certificate.issued ? "A new certificate was issued." : `Issuing one failed: ${certificate.error}`}`,
+              type: "cron",
+              mention: !certificate.issued,
+            });
+          }
+        }
+
         const prismaResponse = await prisma.domain.update({
           where: {
             slug,
@@ -94,6 +108,7 @@ export async function GET(req: Request) {
           currentStatus: newVerified,
           changed,
           updates,
+          certificate,
           prismaResponse,
         };
       }),

@@ -6,7 +6,11 @@ import {
 import { verifyFolderAccess } from "@/lib/folder/permissions";
 import { getPangeaDomainIntel } from "@/lib/pangea";
 import { checkIfUserExists, getRandomKey } from "@/lib/planetscale";
-import { checkPhishingHeuristics } from "@/lib/phishing-heuristics";
+import {
+  checkPhishingHeuristics,
+  isUrlShortener,
+  looksLikeShortLink,
+} from "@/lib/phishing-heuristics";
 import { checkUrlWithSafeBrowsing } from "@/lib/safeBrowsing";
 import { isStored } from "@/lib/storage";
 import { NewLinkProps, ProcessedLinkProps, WorkspaceProps } from "@/lib/types";
@@ -667,6 +671,29 @@ export async function checkRedirectRestrictions({
   // Check if the original URL is from a whitelisted domain (e.g., wa.me, youtu.be, bit.ly)
   // If it is, allow multiple redirects regardless of plan or redirect count
   const isOriginalUrlWhitelisted = await isDomainWhitelisted(url);
+
+  // A short link to another URL shortener hides its real destination from
+  // every scan. A known shortener is refused on the free plan, and on any
+  // plan when it answers our checker with a bot challenge; so is, on the free
+  // plan, any challenged destination shaped like a short link.
+  const hidden = redirectResult.hiddenBehindBotCheck === true;
+  const chainedShortener =
+    (isUrlShortener(url) && (hidden || workspacePlan === "free")) ||
+    (hidden && workspacePlan === "free" && looksLikeShortLink(url));
+
+  if (!isOriginalUrlWhitelisted && chainedShortener) {
+    await log({
+      message: `Link rejected: destination is another URL shortener → ${url} (plan ${workspacePlan}${hidden ? ", behind a bot challenge" : ""})`,
+      type: "links",
+      mention: true,
+    });
+
+    return {
+      error:
+        "Invalid destination URL: Short links to another URL shortener are not allowed. Please use the final destination URL.",
+      code: "unprocessable_entity",
+    };
+  }
 
   // Handle redirect following errors
   // IMPORTANT: Check whitelist BEFORE rejecting for too many redirects
