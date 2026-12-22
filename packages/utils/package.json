@@ -31,7 +31,7 @@
     "@types/node": "25.0.3",
     "@types/punycode": "^2.1.4",
     "@types/react": "^19.2.7",
-    "next": "16.0.10",
+    "next": "16.4.6",
     "react": "^19.2.3",
     "tsconfig": "workspace:*",
     "tsup": "^8.5.1",
